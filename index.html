@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="robots" content="noindex">
+<meta name="description" content="«Звёздная ночь» Ван Гога как пространство из точек и цифр: небо, долина, деревня и кипарис вокруг зрителя.">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Звёздная ночь из точек</title>
+<link id="face" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=IBM+Plex+Mono:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="starry.css">
+</head>
+<body>
+
+<canvas id="gl" tabindex="0" aria-label="Мир картины Ван Гога «Звёздная ночь», собранный из точек: небо, долина, деревня и кипарис вокруг зрителя"></canvas>
+<div class="hud" id="hud">
+  <div class="row row-top">
+    <header class="label">
+      <h1>Звёздная ночь</h1>
+      <p class="credit">Винсент Ван Гог · 1889 · <span id="count">…</span> точек</p>
+      <label class="field" for="view"><span class="field-name">Место</span><select id="view"></select></label>
+    </header>
+    <div class="actions" role="group" aria-label="Управление сценой">
+      <button type="button" id="btn-burst" aria-pressed="false">Рассыпать</button>
+      <button type="button" id="btn-auto" aria-pressed="true">Автополёт</button>
+      <button type="button" id="btn-full" aria-pressed="false">Весь экран</button>
+      <button type="button" id="btn-hide">Скрыть</button>
+    </div>
+  </div>
+  <label class="zoom" for="zoom"><span data-step="12">Дальше</span><input type="range" id="zoom" min="0" max="100" value="0"><span data-step="-12">Ближе</span></label>
+  <p class="hint" id="hint"></p>
+  <div class="row row-bottom">
+    <output class="telemetry" id="telemetry"></output>
+    <details class="settings" id="settings">
+      <summary>Настройки</summary>
+      <div class="panel">
+        <label for="depth">Картина — пространство<input type="range" id="depth" min="0" max="100" value="0"></label>
+        <label for="psize">Размер точек<input type="range" id="psize" min="40" max="220" value="100"></label>
+        <label for="flow">Течение мазков<input type="range" id="flow" min="0" max="200" value="100"></label>
+        <p class="source">Репродукция: Викисклад, Google Art Project. Общественное достояние.</p>
+      </div>
+    </details>
+  </div>
+</div>
+<div class="veil" id="veil"><p id="veil-text">Собираю картину из точек…</p></div>
+<script src="starry.js"></script>
+</body>
+</html>
