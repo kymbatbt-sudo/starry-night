@@ -2,7 +2,8 @@
 'use strict';
 const IMG_SRC = 'starry-night.jpg';
 const $ = id => document.getElementById(id);
-const canvas = $('gl'), hud = $('hud'), veil = $('veil'), veilText = $('veil-text');
+const canvas = $('gl'), hud = $('hud'), veil = $('veil'), veilText = $('veil-text'), gate = $('gate'), voice = $('voice');
+const TITLE = 'Звёздная ночь из точек';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const coarse = matchMedia('(pointer: coarse)').matches;
 const say = msg => { veilText.textContent = msg; };
@@ -798,12 +799,13 @@ async function start(img) {
   while (gl.isContextLost()) { dim(); await new Promise(r => canvas.addEventListener('webglcontextrestored', r, { once: true })); }
   light();
   lost = false;
+  let entered = false;
   canvas.addEventListener('webglcontextrestored', () => build(img).then(pts => {
     if (gl.isContextLost()) { dim(); return; }
     Object.assign(cloud, pts);
     light();
     lost = false;
-    veil.hidden = true;
+    if (entered) veil.hidden = true; else say(TITLE);
   }).catch(err => { console.error(err); say('Не получилось вернуть картину. Обновите страницу.'); }));
 
   const look = (pos, target) => { const d = sub(target, pos); return { pos, look: target, yaw: Math.atan2(-d[0], -d[2]), pitch: Math.asin(d[1] / len(d)) }; };
@@ -868,7 +870,7 @@ async function start(img) {
   };
 
   const ui = {
-    burst: $('btn-burst'), auto: $('btn-auto'), full: $('btn-full'), hide: $('btn-hide'),
+    burst: $('btn-burst'), auto: $('btn-auto'), full: $('btn-full'), hide: $('btn-hide'), voice: $('btn-voice'),
     view: $('view'), depth: $('depth'), psize: $('psize'), flow: $('flow'), zoom: $('zoom'), strip: $('zoom').parentElement,
     hint: $('hint'), telemetry: $('telemetry'), count: $('count'),
   };
@@ -937,6 +939,23 @@ async function start(img) {
   onClick(ui.burst, () => { lastInput = now; toggleBurst(); });
   for (const el of [ui.psize, ui.flow]) el.addEventListener('input', () => { lastInput = now; });
   onClick(ui.auto, () => setAuto(!autoOn));
+  let resume = false;
+  const speak = () => {
+    if (voice.ended) voice.currentTime = 0;
+    const playing = voice.play();
+    if (playing && playing.catch) playing.catch(() => {});
+  };
+  onClick(ui.voice, () => { if (voice.paused) speak(); else voice.pause(); });
+  for (const type of ['play', 'pause', 'ended']) {
+    voice.addEventListener(type, () => ui.voice.setAttribute('aria-pressed', String(!voice.paused && !voice.ended)));
+  }
+  const voiceless = () => { ui.voice.hidden = true; $('enter-voice').hidden = true; $('enter-mute').textContent = 'Войти'; };
+  voice.addEventListener('error', voiceless);
+  if (voice.error) voiceless();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { resume = !voice.paused; voice.pause(); }
+    else if (resume) { resume = false; speak(); }
+  });
   if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) ui.full.hidden = true;
   onClick(ui.full, () => {
     const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -1353,8 +1372,25 @@ async function start(img) {
   draw();
   if (state.adapt && coarse) fit();
   draw();
-  veil.hidden = true;
   window.__starry.readyMs = Math.round(performance.now());
+  await new Promise(resolve => {
+    const go = sound => {
+      if (entered) return;
+      entered = true;
+      gate.hidden = true;
+      if (sound) speak();
+      resolve();
+    };
+    $('enter-voice').addEventListener('click', () => go(true));
+    $('enter-mute').addEventListener('click', () => go(false));
+    window.__starry.enter = go;
+    if (!lost) say(TITLE);
+    gate.hidden = false;
+  });
+  if (!lost) veil.hidden = true;
+  ui.hint.classList.remove('is-faded');
+  hintFor(22000);
+  last = performance.now() / 1000;
   if (coarse && navigator.wakeLock) {
     let wake = null, asking = false, restAt = 0;
     const awake = () => {

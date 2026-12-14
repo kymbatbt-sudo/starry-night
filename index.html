@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self'; media-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="robots" content="noindex">
 <meta name="description" content="«Звёздная ночь» Ван Гога как пространство из точек и цифр: небо, долина, деревня и кипарис вокруг зрителя.">
@@ -26,6 +26,7 @@
     <div class="actions" role="group" aria-label="Управление сценой">
       <button type="button" id="btn-burst" aria-pressed="false">Рассыпать</button>
       <button type="button" id="btn-auto" aria-pressed="true">Автополёт</button>
+      <button type="button" id="btn-voice" aria-pressed="false">Голос</button>
       <button type="button" id="btn-full" aria-pressed="false">Весь экран</button>
       <button type="button" id="btn-hide">Скрыть</button>
     </div>
@@ -45,7 +46,14 @@
     </details>
   </div>
 </div>
-<div class="veil" id="veil"><p id="veil-text">Собираю картину из точек…</p></div>
+<div class="veil" id="veil">
+  <p id="veil-text">Собираю картину из точек…</p>
+  <div class="gate" id="gate" hidden>
+    <button type="button" id="enter-voice">Войти с голосом</button>
+    <button type="button" id="enter-mute">Без звука</button>
+  </div>
+</div>
+<audio id="voice" preload="auto" src="voice.mp3"></audio>
 <script src="starry.js"></script>
 </body>
 </html>
