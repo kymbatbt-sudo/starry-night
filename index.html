@@ -11,7 +11,7 @@
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <title>Звёздная ночь из точек</title>
 <link id="face" rel="stylesheet" media="print" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,500&family=IBM+Plex+Mono:wght@300;400;500&display=swap">
-<link rel="stylesheet" href="starry.css">
+<link rel="stylesheet" href="starry.css?v=895848c906">
 </head>
 <body>
 
@@ -27,6 +27,7 @@
       <button type="button" id="btn-burst" aria-pressed="false">Рассыпать</button>
       <button type="button" id="btn-auto" aria-pressed="true">Автополёт</button>
       <button type="button" id="btn-voice" aria-pressed="false">Голос</button>
+      <button type="button" id="btn-music" aria-pressed="false">Музыка</button>
       <button type="button" id="btn-full" aria-pressed="false">Весь экран</button>
       <button type="button" id="btn-hide">Скрыть</button>
     </div>
@@ -50,10 +51,11 @@
   <p id="veil-text">Собираю картину из точек…</p>
   <div class="gate" id="gate" hidden>
     <button type="button" id="enter-voice">Войти с голосом</button>
-    <button type="button" id="enter-mute">Без звука</button>
+    <button type="button" id="enter-music">Только музыка</button>
   </div>
 </div>
-<audio id="voice" preload="auto" src="voice.mp3"></audio>
-<script src="starry.js"></script>
+<audio id="voice" preload="none" src="voice.m4a?v=18c675abae"></audio>
+<audio id="music" preload="none" loop src="music.m4a?v=75405d89dd"></audio>
+<script src="starry.js?v=1d82a470e9"></script>
 </body>
 </html>

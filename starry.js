@@ -2,7 +2,8 @@
 'use strict';
 const IMG_SRC = 'starry-night.jpg';
 const $ = id => document.getElementById(id);
-const canvas = $('gl'), hud = $('hud'), veil = $('veil'), veilText = $('veil-text'), gate = $('gate'), voice = $('voice');
+const canvas = $('gl'), hud = $('hud'), veil = $('veil'), veilText = $('veil-text'), gate = $('gate'), voice = $('voice'), music = $('music');
+canvas.inert = hud.inert = true;
 const TITLE = 'Звёздная ночь из точек';
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const coarse = matchMedia('(pointer: coarse)').matches;
@@ -870,7 +871,7 @@ async function start(img) {
   };
 
   const ui = {
-    burst: $('btn-burst'), auto: $('btn-auto'), full: $('btn-full'), hide: $('btn-hide'), voice: $('btn-voice'),
+    burst: $('btn-burst'), auto: $('btn-auto'), full: $('btn-full'), hide: $('btn-hide'), voice: $('btn-voice'), music: $('btn-music'),
     view: $('view'), depth: $('depth'), psize: $('psize'), flow: $('flow'), zoom: $('zoom'), strip: $('zoom').parentElement,
     hint: $('hint'), telemetry: $('telemetry'), count: $('count'),
   };
@@ -939,22 +940,109 @@ async function start(img) {
   onClick(ui.burst, () => { lastInput = now; toggleBurst(); });
   for (const el of [ui.psize, ui.flow]) el.addEventListener('input', () => { lastInput = now; });
   onClick(ui.auto, () => setAuto(!autoOn));
-  let resume = false;
+  const SOFT = .36, BRIEF = 30000;
+  const direct = /^data:/.test(music.getAttribute('src') || '');
+  let resume = false, tuneOn = false, tuneBack = false, awayAt = 0, stage = null, fader = null, glide = 0;
   const speak = () => {
     if (voice.ended) voice.currentTime = 0;
     const playing = voice.play();
     if (playing && playing.catch) playing.catch(() => {});
   };
+  const bed = () => (voice.paused || voice.ended ? 1 : SOFT);
+  const mixTo = (to, secs, from) => {
+    if (fader) {
+      const at = stage.currentTime;
+      fader.gain.cancelScheduledValues(at);
+      if (from !== undefined) fader.gain.setValueAtTime(from, at);
+      fader.gain.setTargetAtTime(to, at + .01, secs / 3);
+      return;
+    }
+    cancelAnimationFrame(glide);
+    const base = from === undefined ? music.volume : from, began = performance.now();
+    const step = at => {
+      const part = clamp((at - began) / (secs * 1000), 0, 1);
+      music.volume = clamp(base + (to - base) * part, 0, 1);
+      if (part < 1) glide = requestAnimationFrame(step);
+    };
+    step(began);
+  };
+  const rouse = () => {
+    if (!stage || !tuneOn || stage.state === 'running' || document.visibilityState === 'hidden') return;
+    const waking = stage.resume();
+    if (waking && waking.catch) waking.catch(() => {});
+  };
+  const lull = () => {
+    if (!stage || stage.state !== 'running') return;
+    const resting = stage.suspend();
+    if (resting && resting.catch) resting.catch(() => {});
+  };
+  const wire = () => {
+    const Stage = window.AudioContext || window.webkitAudioContext;
+    if (stage || direct || !Stage) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (err) {}
+    try {
+      stage = new Stage();
+      const gain = stage.createGain();
+      gain.gain.value = 0;
+      stage.createMediaElementSource(music).connect(gain);
+      gain.connect(stage.destination);
+      stage.addEventListener('statechange', rouse);
+      fader = gain;
+    } catch (err) { fader = null; }
+  };
+  const tuneLamp = () => ui.music.setAttribute('aria-pressed', String(tuneOn));
+  const sing = on => {
+    tuneOn = on;
+    tuneLamp();
+    if (!on) {
+      if (!fader) { cancelAnimationFrame(glide); music.pause(); return; }
+      mixTo(0, .3);
+      setTimeout(() => { if (!tuneOn) { music.pause(); lull(); } }, 360);
+      return;
+    }
+    wire();
+    rouse();
+    mixTo(bed(), 1.6, 0);
+    const playing = music.play();
+    if (playing && playing.catch) playing.catch(() => { if (music.paused) { tuneOn = false; tuneLamp(); } });
+  };
   onClick(ui.voice, () => { if (voice.paused) speak(); else voice.pause(); });
+  onClick(ui.music, () => sing(!tuneOn));
   for (const type of ['play', 'pause', 'ended']) {
-    voice.addEventListener(type, () => ui.voice.setAttribute('aria-pressed', String(!voice.paused && !voice.ended)));
+    voice.addEventListener(type, () => {
+      const on = !voice.paused && !voice.ended;
+      ui.voice.setAttribute('aria-pressed', String(on));
+      if (tuneOn) mixTo(on ? SOFT : 1, on ? .9 : 2.4);
+    });
   }
-  const voiceless = () => { ui.voice.hidden = true; $('enter-voice').hidden = true; $('enter-mute').textContent = 'Войти'; };
+  music.addEventListener('pause', () => { if (tuneOn && !tuneBack && music.paused) { tuneOn = false; tuneLamp(); lull(); } });
+  window.addEventListener('pointerdown', rouse, true);
+  const relabel = () => {
+    $('enter-voice').hidden = ui.voice.hidden;
+    $('enter-music').textContent = ui.voice.hidden ? 'Войти' : ui.music.hidden ? 'Без звука' : 'Только музыка';
+  };
+  const voiceless = () => { ui.voice.hidden = true; relabel(); };
+  const musicless = () => { tuneOn = false; tuneLamp(); ui.music.hidden = true; relabel(); };
   voice.addEventListener('error', voiceless);
   if (voice.error) voiceless();
+  music.addEventListener('error', musicless);
+  if (music.error || !music.getAttribute('src')) musicless();
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') { resume = !voice.paused; voice.pause(); }
-    else if (resume) { resume = false; speak(); }
+    if (document.visibilityState === 'hidden') {
+      awayAt = Date.now();
+      resume = resume || !voice.paused;
+      voice.pause();
+      tuneBack = tuneBack || tuneOn;
+      music.pause();
+      lull();
+      return;
+    }
+    const brief = Date.now() - awayAt < BRIEF, back = tuneBack;
+    tuneBack = false;
+    if (resume && brief) speak();
+    resume = false;
+    if (back && brief) sing(true);
+    else if (back) { tuneOn = false; tuneLamp(); }
   });
   if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) ui.full.hidden = true;
   onClick(ui.full, () => {
@@ -1018,7 +1106,7 @@ async function start(img) {
   const keys = new Set();
   const MOVE = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight'];
   window.addEventListener('keydown', e => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!entered || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target instanceof Element && e.target.closest('select,input,button,summary')) return;
     if (MOVE.includes(e.code)) { keys.add(e.code); if (!e.code.startsWith('Shift')) userInput(); e.preventDefault(); return; }
     if (e.repeat) return;
@@ -1378,12 +1466,20 @@ async function start(img) {
       if (entered) return;
       entered = true;
       gate.hidden = true;
-      if (sound) speak();
+      canvas.inert = hud.inert = false;
+      try {
+        if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+        if (sound) speak();
+        if (!ui.music.hidden) sing(true);
+      } catch (err) { console.error(err); }
       resolve();
     };
     $('enter-voice').addEventListener('click', () => go(true));
-    $('enter-mute').addEventListener('click', () => go(false));
+    $('enter-music').addEventListener('click', () => go(false));
     window.__starry.enter = go;
+    window.__starry.sing = sing;
+    window.__starry.mix = () => ({ on: tuneOn, wired: !!fader, state: stage ? stage.state : '', level: fader ? fader.gain.value : music.volume });
+    window.__starry.rig = () => ({ stage, fader });
     if (!lost) say(TITLE);
     gate.hidden = false;
   });
@@ -1412,7 +1508,10 @@ async function start(img) {
 
 const img = new Image();
 img.decoding = 'async';
-img.onload = () => start(img).catch(err => { console.error(err); say('Не получилось собрать картину. Обновите страницу или откройте её в другом браузере.'); veil.hidden = false; });
+img.onload = () => {
+  voice.preload = 'auto';
+  start(img).catch(err => { console.error(err); say('Не получилось собрать картину. Обновите страницу или откройте её в другом браузере.'); veil.hidden = false; });
+};
 img.onerror = () => say('Не удалось загрузить репродукцию картины.');
 img.src = IMG_SRC;
 })();
