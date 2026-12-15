@@ -941,18 +941,19 @@ async function start(img) {
   for (const el of [ui.psize, ui.flow]) el.addEventListener('input', () => { lastInput = now; });
   onClick(ui.auto, () => setAuto(!autoOn));
   const SOFT = .36, BRIEF = 30000;
-  const direct = /^data:/.test(music.getAttribute('src') || '');
-  let resume = false, tuneOn = false, tuneBack = false, awayAt = 0, stage = null, fader = null, glide = 0;
+  let direct = /^data:/.test(music.getAttribute('src') || '');
+  let resume = false, tuneOn = false, tuneBack = false, awayAt = 0, stage = null, fader = null, glide = 0, fade = 0;
   const speak = () => {
     if (voice.ended) voice.currentTime = 0;
     const playing = voice.play();
     if (playing && playing.catch) playing.catch(() => {});
   };
-  const bed = () => (voice.paused || voice.ended ? 1 : SOFT);
+  const told = () => !voice.paused && !voice.ended && !voice.error;
+  const bed = () => (told() ? SOFT : 1);
   const mixTo = (to, secs, from) => {
     if (fader) {
       const at = stage.currentTime;
-      fader.gain.cancelScheduledValues(at);
+      fader.gain.cancelScheduledValues(from === undefined ? at + .005 : at);
       if (from !== undefined) fader.gain.setValueAtTime(from, at);
       fader.gain.setTargetAtTime(to, at + .01, secs / 3);
       return;
@@ -986,9 +987,14 @@ async function start(img) {
       gain.gain.value = 0;
       stage.createMediaElementSource(music).connect(gain);
       gain.connect(stage.destination);
-      stage.addEventListener('statechange', rouse);
+      stage.addEventListener('statechange', () => { if (tuneOn && document.visibilityState !== 'hidden') rouse(); else lull(); });
       fader = gain;
-    } catch (err) { fader = null; }
+    } catch (err) {
+      fader = null;
+      try { const shut = stage && stage.close && stage.close(); if (shut && shut.catch) shut.catch(() => {}); } catch (failed) {}
+      stage = null;
+      direct = true;
+    }
   };
   const tuneLamp = () => ui.music.setAttribute('aria-pressed', String(tuneOn));
   const sing = on => {
@@ -997,32 +1003,36 @@ async function start(img) {
     if (!on) {
       if (!fader) { cancelAnimationFrame(glide); music.pause(); return; }
       mixTo(0, .3);
-      setTimeout(() => { if (!tuneOn) { music.pause(); lull(); } }, 360);
+      clearTimeout(fade);
+      fade = setTimeout(() => { fade = 0; if (!tuneOn) { music.pause(); lull(); } }, 360);
       return;
     }
     wire();
     rouse();
-    mixTo(bed(), 1.6, 0);
+    mixTo(bed(), 1.6, music.paused ? 0 : undefined);
     const playing = music.play();
-    if (playing && playing.catch) playing.catch(() => { if (music.paused) { tuneOn = false; tuneLamp(); } });
+    if (playing && playing.catch) playing.catch(() => { if (music.paused) { tuneOn = false; tuneLamp(); lull(); } });
+    if (music.paused) { tuneOn = false; tuneLamp(); lull(); }
   };
   onClick(ui.voice, () => { if (voice.paused) speak(); else voice.pause(); });
   onClick(ui.music, () => sing(!tuneOn));
-  for (const type of ['play', 'pause', 'ended']) {
+  for (const type of ['play', 'pause', 'ended', 'error']) {
     voice.addEventListener(type, () => {
-      const on = !voice.paused && !voice.ended;
+      const on = told();
       ui.voice.setAttribute('aria-pressed', String(on));
       if (tuneOn) mixTo(on ? SOFT : 1, on ? .9 : 2.4);
     });
   }
   music.addEventListener('pause', () => { if (tuneOn && !tuneBack && music.paused) { tuneOn = false; tuneLamp(); lull(); } });
+  const heard = () => { if (!fade && !tuneOn && !music.paused && !ui.music.hidden && document.visibilityState !== 'hidden') sing(true); };
+  music.addEventListener('play', heard);
   window.addEventListener('pointerdown', rouse, true);
   const relabel = () => {
     $('enter-voice').hidden = ui.voice.hidden;
     $('enter-music').textContent = ui.voice.hidden ? 'Войти' : ui.music.hidden ? 'Без звука' : 'Только музыка';
   };
   const voiceless = () => { ui.voice.hidden = true; relabel(); };
-  const musicless = () => { tuneOn = false; tuneLamp(); ui.music.hidden = true; relabel(); };
+  const musicless = () => { tuneOn = false; tuneLamp(); ui.music.hidden = true; relabel(); lull(); };
   voice.addEventListener('error', voiceless);
   if (voice.error) voiceless();
   music.addEventListener('error', musicless);
@@ -1030,7 +1040,7 @@ async function start(img) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       awayAt = Date.now();
-      resume = resume || !voice.paused;
+      resume = resume || told();
       voice.pause();
       tuneBack = tuneBack || tuneOn;
       music.pause();
@@ -1039,10 +1049,11 @@ async function start(img) {
     }
     const brief = Date.now() - awayAt < BRIEF, back = tuneBack;
     tuneBack = false;
-    if (resume && brief) speak();
+    if (resume && brief && !voice.ended) speak();
     resume = false;
     if (back && brief) sing(true);
     else if (back) { tuneOn = false; tuneLamp(); }
+    heard();
   });
   if (!document.fullscreenEnabled || !document.documentElement.requestFullscreen) ui.full.hidden = true;
   onClick(ui.full, () => {
